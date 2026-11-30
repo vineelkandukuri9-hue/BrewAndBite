@@ -7,7 +7,7 @@ const authMiddleware = require("../middleware/authMiddleware");
 
 
 // ==========================================
-// POST: Create a new reservation
+// POST: CREATE A NEW RESERVATION
 // PUBLIC API
 // ==========================================
 
@@ -119,10 +119,13 @@ router.post("/", (req, res) => {
     if (
         special_request !== undefined &&
         special_request !== null &&
-        typeof special_request !== "string"
+        (
+            typeof special_request !== "string" ||
+            special_request.length > 1000
+        )
     ) {
         return res.status(400).json({
-            message: "Special request must be text."
+            message: "Special request must be text and must not exceed 1000 characters."
         });
     }
 
@@ -160,7 +163,7 @@ router.post("/", (req, res) => {
             });
         }
 
-        res.status(201).json({
+        return res.status(201).json({
             message: "Reservation created successfully!",
             reservationId: result.insertId
         });
@@ -171,7 +174,7 @@ router.post("/", (req, res) => {
 
 
 // ==========================================
-// GET: View all reservations
+// GET: VIEW ALL RESERVATIONS
 // ADMIN ONLY
 // ==========================================
 
@@ -192,7 +195,7 @@ router.get("/", authMiddleware, (req, res) => {
             });
         }
 
-        res.json(results);
+        return res.status(200).json(results);
 
     });
 
@@ -200,7 +203,7 @@ router.get("/", authMiddleware, (req, res) => {
 
 
 // ==========================================
-// PUT: Update reservation status
+// PUT: UPDATE RESERVATION STATUS
 // ADMIN ONLY
 // ==========================================
 
@@ -209,12 +212,14 @@ router.put("/:id/status", authMiddleware, (req, res) => {
     const { id } = req.params;
     const { status } = req.body;
 
+    // Validate reservation ID
     if (!/^[1-9]\d*$/.test(id)) {
         return res.status(400).json({
             message: "Invalid reservation ID."
         });
     }
 
+    // Validate status
     const allowedStatuses = [
         "Pending",
         "Confirmed",
@@ -227,41 +232,59 @@ router.put("/:id/status", authMiddleware, (req, res) => {
         });
     }
 
-    const sql = `
-        UPDATE reservations
-        SET status = ?
-        WHERE id = ?
-    `;
+    // First check whether the reservation exists
+    db.query(
+        "SELECT id FROM reservations WHERE id = ?",
+        [id],
+        (checkError, rows) => {
 
-    db.query(sql, [status, id], (err, result) => {
+            if (checkError) {
+                console.error("Reservation lookup error:", checkError);
 
-        if (err) {
-            console.error("Error updating reservation:", err);
+                return res.status(500).json({
+                    message: "Unable to check reservation."
+                });
+            }
 
-            return res.status(500).json({
-                message: "Failed to update reservation."
+            if (rows.length === 0) {
+                return res.status(404).json({
+                    message: "Reservation not found."
+                });
+            }
+
+            // Update reservation status
+            const sql = `
+                UPDATE reservations
+                SET status = ?
+                WHERE id = ?
+            `;
+
+            db.query(sql, [status, id], (err) => {
+
+                if (err) {
+                    console.error("Error updating reservation:", err);
+
+                    return res.status(500).json({
+                        message: "Failed to update reservation."
+                    });
+                }
+
+                return res.status(200).json({
+                    message: "Reservation status updated successfully!",
+                    reservationId: id,
+                    status: status
+                });
+
             });
+
         }
-
-        if (result.affectedRows === 0) {
-            return res.status(404).json({
-                message: "Reservation not found or status unchanged."
-            });
-        }
-
-        res.json({
-            message: "Reservation status updated successfully!",
-            reservationId: id,
-            status: status
-        });
-
-    });
+    );
 
 });
 
 
 // ==========================================
-// DELETE: Delete a reservation
+// DELETE: DELETE A RESERVATION
 // ADMIN ONLY
 // ==========================================
 
@@ -296,7 +319,7 @@ router.delete("/:id", authMiddleware, (req, res) => {
             });
         }
 
-        res.json({
+        return res.status(200).json({
             message: "Reservation deleted successfully!",
             reservationId: id
         });
@@ -305,5 +328,9 @@ router.delete("/:id", authMiddleware, (req, res) => {
 
 });
 
+
+// ==========================================
+// EXPORT ROUTER
+// ==========================================
 
 module.exports = router;

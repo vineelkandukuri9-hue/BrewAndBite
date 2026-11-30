@@ -3,7 +3,7 @@ const express = require("express");
 const helmet = require("helmet");
 const { rateLimit } = require("express-rate-limit");
 
-require("./db");
+const db = require("./db");
 
 // Import API routes
 const menuRoutes = require("./routes/menuRoutes");
@@ -44,45 +44,106 @@ app.use("/api", apiLimiter);
 // GENERAL MIDDLEWARE
 // ==========================================
 
-app.use(express.json());
+app.use(express.json({ limit: "100kb" }));
 
 
 // ==========================================
 // API ROUTES
 // ==========================================
 
-// Admin Authentication API
 app.use("/api/auth", authRoutes);
 
-// Menu API
 app.use("/api/menu", menuRoutes);
 
-// Reservation API
 app.use("/api/reservations", reservationRoutes);
 
-// Contact API
 app.use("/api/contact", contactRoutes);
 
 
 // ==========================================
-// HOME ROUTE
+// SERVE FRONTEND FILES
 // ==========================================
 
-app.get("/", (req, res) => {
+app.use(express.static("public"));
 
-    res.send("Welcome to Brew & Bite Restaurant!");
+
+// ==========================================
+// 404 ERROR HANDLER
+// ==========================================
+
+app.use((req, res) => {
+
+    res.status(404).json({
+        message: "Route not found."
+    });
 
 });
 
 
 // ==========================================
-// START SERVER
+// GLOBAL ERROR HANDLER
 // ==========================================
 
-app.listen(PORT, () => {
+app.use((err, req, res, next) => {
 
-    console.log(
-        `Brew & Bite server running at http://localhost:${PORT}`
-    );
+    console.error("Server error:", err);
+
+    // Handle invalid JSON
+    if (
+        err instanceof SyntaxError &&
+        err.status === 400 &&
+        "body" in err
+    ) {
+
+        return res.status(400).json({
+            message: "Invalid JSON request."
+        });
+
+    }
+
+    // Handle unexpected errors
+    return res.status(500).json({
+        message: "Internal server error."
+    });
 
 });
+
+
+// ==========================================
+// START SERVER AFTER DATABASE CONNECTION
+// ==========================================
+
+async function startServer() {
+
+    try {
+
+        // Wait until MySQL connects successfully
+        await db.ready;
+
+        // Start accepting requests
+        app.listen(PORT, () => {
+
+            console.log(
+                `Brew & Bite server running at http://localhost:${PORT}`
+            );
+
+        });
+
+    } catch (error) {
+
+        console.error(
+            "Unable to start Brew & Bite because MySQL is unavailable."
+        );
+
+        process.exit(1);
+
+    }
+
+}
+
+
+// ==========================================
+// RUN APPLICATION
+// ==========================================
+
+startServer();

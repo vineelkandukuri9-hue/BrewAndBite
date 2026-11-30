@@ -7,7 +7,7 @@ const router = express.Router();
 
 
 // ==========================================
-// GET: View Available Menu Items (Public)
+// GET: VIEW AVAILABLE MENU ITEMS (PUBLIC)
 // ==========================================
 
 router.get("/", (req, res) => {
@@ -36,7 +36,7 @@ router.get("/", (req, res) => {
 
 
 // ==========================================
-// POST: Add New Menu Item (Admin)
+// POST: ADD NEW MENU ITEM (ADMIN)
 // ==========================================
 
 router.post("/", authMiddleware, (req, res) => {
@@ -149,7 +149,7 @@ router.post("/", authMiddleware, (req, res) => {
 
 
 // ==========================================
-// PUT: Update Menu Item (Admin)
+// PUT: UPDATE MENU ITEM (ADMIN)
 // ==========================================
 
 router.put("/:id", authMiddleware, (req, res) => {
@@ -234,46 +234,64 @@ router.put("/:id", authMiddleware, (req, res) => {
         });
     }
 
-    const sql = `
-        UPDATE menu
-        SET name = ?,
-            description = ?,
-            price = ?,
-            category = ?,
-            image = ?
-        WHERE id = ?
-    `;
-
+    // First check whether the menu item exists
     db.query(
-        sql,
-        [
-            name.trim(),
-            description ? description.trim() : null,
-            numericPrice,
-            category ? category.trim() : null,
-            image ? image.trim() : null,
-            id
-        ],
-        (err, result) => {
+        "SELECT id FROM menu WHERE id = ?",
+        [id],
+        (checkError, rows) => {
 
-            if (err) {
-                console.error("Menu update error:", err);
+            if (checkError) {
+                console.error("Menu lookup error:", checkError);
 
                 return res.status(500).json({
-                    message: "Unable to update menu item."
+                    message: "Unable to check menu item."
                 });
             }
 
-            if (result.affectedRows === 0) {
+            if (rows.length === 0) {
                 return res.status(404).json({
                     message: "Menu item not found."
                 });
             }
 
-            return res.status(200).json({
-                message: "Menu item updated successfully!",
-                menuId: id
-            });
+            // Update the existing menu item
+            const sql = `
+                UPDATE menu
+                SET name = ?,
+                    description = ?,
+                    price = ?,
+                    category = ?,
+                    image = ?
+                WHERE id = ?
+            `;
+
+            db.query(
+                sql,
+                [
+                    name.trim(),
+                    description ? description.trim() : null,
+                    numericPrice,
+                    category ? category.trim() : null,
+                    image ? image.trim() : null,
+                    id
+                ],
+                (err) => {
+
+                    if (err) {
+                        console.error("Menu update error:", err);
+
+                        return res.status(500).json({
+                            message: "Unable to update menu item."
+                        });
+                    }
+
+                    return res.status(200).json({
+                        message: "Menu item updated successfully!",
+                        menuId: id
+                    });
+
+                }
+            );
 
         }
     );
@@ -282,7 +300,7 @@ router.put("/:id", authMiddleware, (req, res) => {
 
 
 // ==========================================
-// PUT: Disable Menu Item (Admin)
+// PUT: DISABLE MENU ITEM (ADMIN)
 // ==========================================
 
 router.put("/:id/disable", authMiddleware, (req, res) => {
@@ -328,7 +346,7 @@ router.put("/:id/disable", authMiddleware, (req, res) => {
 
 
 // ==========================================
-// PUT: Enable Menu Item (Admin)
+// PUT: ENABLE MENU ITEM (ADMIN)
 // ==========================================
 
 router.put("/:id/enable", authMiddleware, (req, res) => {
